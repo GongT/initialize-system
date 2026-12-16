@@ -1,0 +1,14 @@
+[Unit]
+RequiresMountsFor=/data/Volumes/UserData
+RequiresMountsFor=/data/NextCloud
+Requires=disk-number-correct.service
+After=disk-number-correct.service
+
+[Install]
+WantedBy=disks.target
+
+[Mount]
+What=/data/NextCloud/rk920223/files/objectstore
+Where=/data/Volumes/UserData/ObjectStoreService
+Type=none
+Options=bind,X-mount.mkdir

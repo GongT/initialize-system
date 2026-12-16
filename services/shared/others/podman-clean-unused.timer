@@ -1,0 +1,10 @@
+[Unit]
+Description=clean up unused Podman containers and images every hour
+
+[Install]
+WantedBy=timers.target
+
+[Timer]
+OnActiveSec=1min
+RandomizedDelaySec=5min
+OnUnitInactiveSec=1h

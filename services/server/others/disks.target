@@ -1,0 +1,7 @@
+[Unit]
+Description=found and mounted all extra disks
+Requires=local-fs.target
+Wants=sshd.socket getty@tty2.service
+After=local-fs.target sshd.socket getty@tty2.service
+AllowIsolate=no
+RefuseManualStop=yes

@@ -1,0 +1,16 @@
+[Unit]
+Description=OneDrive Client
+After=network.target
+Wants=network.target
+
+[Install]
+WantedBy=multi-user.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/onedrive --monitor --confdir /etc/onedrive
+OOMPolicy=continue
+Restart=on-failure
+RestartSec=30s
+User=root
+Group=root

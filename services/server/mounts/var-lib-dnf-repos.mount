@@ -1,0 +1,11 @@
+[Unit]
+Description=NFS mount for /var/lib/dnf/repos
+After=network-online.target
+Requires=var-lib-dnf-repos.automount
+
+[Mount]
+What=10.0.0.1:/var/lib/dnf/repos
+Where=/var/lib/dnf/repos
+Type=nfs
+Options=_netdev,rw,nofail,timeo=2,retrans=1
+TimeoutSec=5s

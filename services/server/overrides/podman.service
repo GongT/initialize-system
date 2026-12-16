@@ -1,0 +1,6 @@
+[Install]
+WantedBy=
+WantedBy=containers.target
+
+[Service]
+# Environment=LOGGING="--log-level=debug"

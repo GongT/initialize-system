@@ -1,0 +1,25 @@
+[Unit]
+Description=Container docer-test
+Documentation=man:systemd-nspawn(1)
+PartOf=machines.target
+Requires=systemd-networkd.service data-AppData.mount var-cache.mount var-lib-machines.mount data-AppData.mount
+After=systemd-networkd.service data-AppData.mount var-cache.mount var-lib-machines.mount data-AppData.mount
+RequiresMountsFor=/var/lib/machines/docker-test
+RequiresMountsFor=/var/cache
+RequiresMountsFor=/data/DevelopmentRoot /data/AppData
+
+[Install]
+RequiredBy=machines.target
+
+[Service]
+ExecStart=systemd-nspawn --quiet --keep-unit --boot --link-journal=try-guest --settings=trusted --machine=docker-test
+TimeoutSec=5min
+KillMode=mixed
+Type=notify
+Environment=SYSTEMD_SECCOMP=0
+RestartForceExitStatus=133
+SuccessExitStatus=133
+Slice=machine.slice
+Delegate=yes
+ProtectProc=invisible
+DevicePolicy=closed

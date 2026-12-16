@@ -1,0 +1,9 @@
+[Unit]
+Description=restart sshd.socket every 10 minutes to prevent it become inactive
+
+[Install]
+WantedBy=timers.target
+
+[Timer]
+OnActiveSec=10m
+OnUnitInactiveSec=1m

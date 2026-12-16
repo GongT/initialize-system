@@ -1,0 +1,13 @@
+[Unit]
+After=local-fs.target
+Requires=local-fs.target
+
+[Install]
+WantedBy=basic.target
+
+[Mount]
+What=/dev/mapper/cache-fast
+Where=/var/cache
+Type=btrfs
+Options=defaults,space_cache=v2,autodefrag,nofail,exec,nosuid,nodev,auto,x-systemd.makefs,x-systemd.rw-only,subvol=system
+ReadWriteOnly=yes

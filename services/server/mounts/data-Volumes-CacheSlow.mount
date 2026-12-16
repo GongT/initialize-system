@@ -1,0 +1,15 @@
+[Unit]
+RequiresMountsFor=/data/Volumes
+Requires=disk-number-correct.service
+After=disk-number-correct.service
+
+[Install]
+RequiredBy=disks.target
+
+[Mount]
+What=/dev/mapper/cache-slow
+Where=/data/Volumes/CacheSlow
+Type=btrfs
+TimeoutSec=30s
+Options=defaults,space_cache=v2,autodefrag,nosuid,nodev,auto,nofail,x-systemd.rw-only,x-systemd.makefs,x-systemd.mount-timeout=30
+ReadWriteOnly=yes

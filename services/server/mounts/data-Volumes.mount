@@ -1,0 +1,13 @@
+[Unit]
+RequiresMountsFor=/data
+Requires=disk-number-correct.service
+After=disk-number-correct.service
+
+[Install]
+RequiredBy=disks.target
+
+[Mount]
+What=tmpfs
+Where=/data/Volumes
+Type=tmpfs
+Options=defaults,nodev,noexec,size=10M

@@ -1,0 +1,8 @@
+[Unit]
+Description=clean up unused Podman containers and images
+
+[Service]
+Type=oneshot
+RemainAfterExit=no
+ExecStart=/usr/bin/podman container prune --force
+ExecStart=/usr/bin/podman image prune --force

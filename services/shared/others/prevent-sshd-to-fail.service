@@ -1,0 +1,14 @@
+[Unit]
+Description=restart sshd.socket
+StartLimitIntervalSec=10min
+StartLimitBurst=20
+
+[Service]
+Type=oneshot
+RemainAfterExit=no
+# 如果sshd.socket没有启用，则不要执行重启，因为会顶掉sshd.service，但我建议正常人都用socket而不是service
+ExecCondition=/usr/bin/systemctl is-enabled --quiet sshd.socket
+# 每分钟重启socket，systemd会重新监听，但不影响任何已有链接
+ExecStart=/usr/bin/systemctl reset-failed sshd.socket
+ExecStart=/usr/bin/systemctl restart --no-block sshd.socket
+Restart=no

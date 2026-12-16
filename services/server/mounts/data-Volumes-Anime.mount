@@ -1,0 +1,15 @@
+[Unit]
+RequiresMountsFor=/data/Volumes
+Requires=disk-number-correct.service
+After=disk-number-correct.service
+
+[Install]
+WantedBy=disks.target
+
+[Mount]
+What=UUID=1ccc35b8-4bf6-4b18-9db2-55a94dc7a51e
+Where=/data/Volumes/Anime
+Type=btrfs
+TimeoutSec=30s
+Options=defaults,space_cache=v2,autodefrag,nosuid,nodev,noexec,auto,nofail,x-systemd.rw-only,x-systemd.makefs,x-systemd.mount-timeout=30
+ReadWriteOnly=yes

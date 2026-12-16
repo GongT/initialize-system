@@ -1,0 +1,9 @@
+[Unit]
+Description=check system have correct disk count
+RefuseManualStop=yes
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/env bash $HELPERS_DIR/disk-number-correct.sh

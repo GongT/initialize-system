@@ -1,0 +1,14 @@
+[Unit]
+RequiresMountsFor=/data/Volumes
+Requires=disk-number-correct.service
+After=disk-number-correct.service
+
+[Install]
+RequiredBy=disks.target
+
+[Mount]
+What=/dev/mapper/cache-fast
+Where=/data/Volumes/CacheFast
+Type=btrfs
+Options=defaults,space_cache=v2,autodefrag,nofail,nosuid,nodev,auto,x-systemd.makefs,x-systemd.rw-only,subvol=user
+ReadWriteOnly=yes

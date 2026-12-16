@@ -1,0 +1,9 @@
+[Unit]
+Description=Automount for /var/cache/libdnf5
+DefaultDependencies=no
+
+[Automount]
+Where=/var/cache/libdnf5
+
+[Install]
+WantedBy=remote-fs.target

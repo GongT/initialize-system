@@ -1,0 +1,14 @@
+[Unit]
+RequiresMountsFor=/data
+Before=cloud.pod.service
+Requires=disk-number-correct.service
+After=disk-number-correct.service
+
+[Install]
+RequiredBy=disks.target
+
+[Mount]
+What=UUID=874c3322-a2aa-4e7d-92d0-d68e2a1d26db
+Where=/data/NextCloud
+Type=btrfs
+Options=defaults,space_cache=v2,autodefrag,nodev,nosuid,noexec,subvol=MP_NextCloud

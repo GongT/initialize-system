@@ -1,0 +1,30 @@
+[Unit]
+Description=Container devenv
+Documentation=man:systemd-nspawn(1)
+PartOf=machines.target
+Requires=systemd-networkd.service data-AppData.mount var-cache.mount var-lib-machines.mount data-AppData.mount
+After=systemd-networkd.service data-AppData.mount var-cache.mount var-lib-machines.mount data-AppData.mount
+RequiresMountsFor=/var/lib/machines/devenv
+RequiresMountsFor=/var/cache /var/cache/libdnf5 /var/lib/dnf/repos
+RequiresMountsFor=/data/DevelopmentRoot /data/AppData
+
+StartLimitIntervalSec=0
+StartLimitBurst=0
+
+[Install]
+RequiredBy=machines.target
+
+[Service]
+ExecStartPre=/usr/bin/mkdir -p /dev/shm/container-shared-socksets /var/lib/dnf/offline /var/lib/dnf/system-upgrade
+ExecStart=systemd-nspawn --quiet --keep-unit --boot --link-journal=try-guest --settings=trusted --machine=devenv --register=yes
+TimeoutSec=5min
+KillMode=mixed
+Type=notify
+Environment=SYSTEMD_SECCOMP=0
+RestartForceExitStatus=133
+SuccessExitStatus=133
+Slice=machine.slice
+Delegate=yes
+#ProtectProc=invisible
+#DevicePolicy=closed
+LogNamespace=noisy

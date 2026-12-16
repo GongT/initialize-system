@@ -1,0 +1,15 @@
+[Unit]
+RequiresMountsFor=/data/Volumes
+Requires=disk-number-correct.service
+After=disk-number-correct.service
+
+[Install]
+WantedBy=disks.target
+
+[Mount]
+What=UUID=874c3322-a2aa-4e7d-92d0-d68e2a1d26db
+Where=/data/Volumes/UserData
+Type=btrfs
+TimeoutSec=30s
+Options=defaults,space_cache=v2,autodefrag,nosuid,nodev,noexec,auto,nofail,subvol=MP_SharedUserData
+ReadWriteOnly=yes

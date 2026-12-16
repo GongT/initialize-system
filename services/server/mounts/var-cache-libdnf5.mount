@@ -1,0 +1,11 @@
+[Unit]
+Description=NFS mount for /var/cache/libdnf5
+After=network-online.target
+Requires=var-cache-libdnf5.automount
+
+[Mount]
+What=10.0.0.1:/var/cache/libdnf5
+Where=/var/cache/libdnf5
+Type=nfs
+Options=_netdev,rw,nofail,timeo=2,retrans=1
+TimeoutSec=5s

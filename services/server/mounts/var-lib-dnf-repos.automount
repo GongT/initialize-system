@@ -1,0 +1,9 @@
+[Unit]
+Description=Automount for /var/lib/dnf/repos
+DefaultDependencies=no
+
+[Automount]
+Where=/var/lib/dnf/repos
+
+[Install]
+WantedBy=remote-fs.target
