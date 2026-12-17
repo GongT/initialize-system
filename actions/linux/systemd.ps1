@@ -1,11 +1,9 @@
-#!/usr/bin/env pwsh
-#Requires -Version 7.0
-
 param(
 	[switch]$rm
 )
 
-$ErrorActionPreference = 'Stop'
+Include "$PSScriptRoot/lib.ps1"
+
 if ($args.Count -gt 0) {
 	if ($args.Count -ne 1 -or $args[0] -cne '--rm' -or $rm) {
 		throw '用法: pwsh -File actions/linux-systemd.ps1 [--rm]'
@@ -23,13 +21,14 @@ $machineIdFile = '/etc/machine-id'
 if (-not (Test-Path -LiteralPath $machineIdFile -PathType Leaf)) {
 	throw '系统文件 /etc/machine-id 不存在（运行 systemd-machine-id-setup ）'
 }
-$identities = @()
+$identities = Detect-Identities
 function Join-IdentityPath {
 	param (
 		[string]$subPath
 	)
 	
-	$identity = Join-Path $root $subPath
+	$r = Split-Path $root -Parent
+	$identity = Join-Path $r $subPath
 	if (Test-Path -LiteralPath $identity -PathType Container) {
 		$global:identities += $identity
 	} else {
@@ -37,25 +36,28 @@ function Join-IdentityPath {
 	}
 }
 
-$machineId = [IO.File]::ReadAllText($machineIdFile).TrimEnd("`r", "`n")
-Join-IdentityPath "services/$machineId"
+function Detect-Identities {
+	$machineId = [IO.File]::ReadAllText($machineIdFile).TrimEnd("`r", "`n")
+	Join-IdentityPath "services/$machineId"
 
-$hostnameJson = & hostnamectl --json=short
-if ($LASTEXITCODE -ne 0) {
-	throw "无法获取主机名: hostnamectl 退出码 $LASTEXITCODE"
-}
-$hostname = ($hostnameJson | ConvertFrom-Json).Hostname
-if ($hostname -isnot [string] -or [string]::IsNullOrWhiteSpace($hostname)) {
-	Write-Host -ForegroundColor Yellow '命令 hostnamectl 执行失败'
-} else {
-	Join-IdentityPath "services/$($hostname.Trim())"
-}
-if ($identities.Count -eq 0) {
-	throw '未找到任何服务定义目录'
-}
-$identities += (Join-Path $root 'services/shared')
+	$hostnameJson = & hostnamectl --json=short
+	if ($LASTEXITCODE -ne 0) {
+		throw "无法获取主机名: hostnamectl 退出码 $LASTEXITCODE"
+	}
+	$hostname = ($hostnameJson | ConvertFrom-Json).Hostname
+	if ($hostname -isnot [string] -or [string]::IsNullOrWhiteSpace($hostname)) {
+		Write-Host -ForegroundColor Yellow '命令 hostnamectl 执行失败'
+	} else {
+		Join-IdentityPath "services/$($hostname.Trim())"
+	}
+	if ($identities.Count -eq 0) {
+		throw '未找到任何服务定义目录'
+	}
+	Join-IdentityPath 'services/shared'
 
-Write-Host "应用本机设置: `n - $($identities -join "`n - ")"
+	Write-Host "应用本机设置: `n - $($identities -join "`n - ")"
+	return $identities
+}
 
 $unitExtensions = @('.mount', '.automount', '.service', '.timer', '.target', '.socket')
 $units = [Collections.Generic.List[string]]::new()
@@ -84,38 +86,37 @@ foreach ($typeDir in $identities) {
 }
 Write-Host "发现 $dirCount 个目录，$fileCount 个单元文件。"
 
-$needsMigration = $false
-if (Test-Path -LiteralPath $dataFile) {
-	$data = Get-Content -LiteralPath $dataFile -Raw | ConvertFrom-Json -AsHashtable
-	if ($data -isnot [System.Collections.IDictionary]) {
-		throw "状态文件必须是 JSON 对象: $dataFile"
+$data = Read-StateFile
+
+function Read-StateFile {
+	if (Test-Path -LiteralPath $dataFile) {
+		$data = Get-Content -LiteralPath $dataFile -Raw | ConvertFrom-Json -AsHashtable
+		if ($data -isnot [System.Collections.IDictionary]) {
+			throw "状态文件必须是 JSON 对象: $dataFile"
+		}
 	}
-	if (-not $data.Contains('installed')) {
-		$needsMigration = $true
+	if ($needsMigration) {
+		$data['installed'] = @()
+		$legacyFile = Join-Path $root 'last.lst'
+		if (Test-Path -LiteralPath $legacyFile -PathType Leaf) {
+			$data['installed'] = @(Get-Content -LiteralPath $legacyFile)
+		}
 	}
-} else {
-	$data = [ordered]@{}
-	$needsMigration = $true
-}
-if ($needsMigration) {
-	$data['installed'] = @()
-	$legacyFile = Join-Path $root 'last.lst'
-	if (Test-Path -LiteralPath $legacyFile -PathType Leaf) {
-		$data['installed'] = @(Get-Content -LiteralPath $legacyFile)
+	if ($data['installed'] -isnot [array]) {
+		throw "状态文件的 installed 必须是数组: $dataFile"
 	}
-}
-if ($data['installed'] -isnot [array]) {
-	throw "状态文件的 installed 必须是数组: $dataFile"
-}
-$installed = [Collections.Generic.List[string]]::new()
-foreach ($path in $data['installed']) {
-	if ($path -isnot [string] -or [string]::IsNullOrWhiteSpace($path)) {
-		throw "状态文件的 installed 包含无效路径: $dataFile"
+	$installed = [Collections.Generic.List[string]]::new()
+	foreach ($path in $data['installed']) {
+		if ($path -isnot [string] -or [string]::IsNullOrWhiteSpace($path)) {
+			throw "状态文件的 installed 包含无效路径: $dataFile"
+		}
+		$installed.Add($path)
 	}
-	$installed.Add($path)
+
+	return $data
 }
 
-function Save-State {
+function Save-StateFile {
 	$data['installed'] = @($installed.ToArray())
 	$temporary = "$dataFile.$([guid]::NewGuid().ToString('N')).tmp"
 	try {
@@ -129,9 +130,10 @@ function Save-State {
 	}
 }
 
+
 function Get-ServiceContent([byte[]]$content) {
 	$escapedRoot = $root.Replace('\', '\\').Replace('"', '\"').Replace('%', '%%').
-		Replace("`n", '\n').Replace("`r", '\r').Replace("`t", '\t')
+	Replace("`n", '\n').Replace("`r", '\r').Replace("`t", '\t')
 	$assignment = "HELPERS_DIR=$escapedRoot"
 	if ($root -match '[\s\\"'']') {
 		$assignment = "`"$assignment`""
@@ -140,7 +142,7 @@ function Get-ServiceContent([byte[]]$content) {
 	$result = [byte[]]::new($content.Length + $suffix.Length)
 	[Buffer]::BlockCopy($content, 0, $result, 0, $content.Length)
 	[Buffer]::BlockCopy($suffix, 0, $result, $content.Length, $suffix.Length)
-	return ,$result
+	return , $result
 }
 
 function Install-Unit([string]$source, [string]$outputFile) {
@@ -167,7 +169,7 @@ function Install-Unit([string]$source, [string]$outputFile) {
 		if ($content.Contains($safeString) -and $content.Contains($signature)) {
 			if (-not $installed.Contains($outputFile)) {
 				$installed.Add($outputFile)
-				Save-State
+				Save-StateFile
 			}
 			Write-Host "[Skip] $outputFile (unchanged)"
 			return
@@ -181,7 +183,7 @@ function Install-Unit([string]$source, [string]$outputFile) {
 	[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($outputFile)) | Out-Null
 	if (-not $installed.Contains($outputFile)) {
 		$installed.Add($outputFile)
-		Save-State
+		Save-StateFile
 	}
 	Write-Host "[Install] $outputFile"
 	$header = [Text.Encoding]::UTF8.GetBytes($signatureLine)
@@ -211,7 +213,7 @@ function Install-Unit([string]$source, [string]$outputFile) {
 }
 
 # Persist the legacy list before removing any files.
-Save-State
+Save-StateFile
 foreach ($path in $installed.ToArray()) {
 	if (Test-Path -LiteralPath $path) {
 		if (-not [IO.File]::ReadAllText($path).Contains($safeString)) {
@@ -224,7 +226,7 @@ foreach ($path in $installed.ToArray()) {
 		}
 	}
 	$installed.Remove($path) | Out-Null
-	Save-State
+	Save-StateFile
 }
 
 if ($rm) {

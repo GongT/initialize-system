@@ -3,9 +3,6 @@ Description=更新pnpm和全局包，顺便更新dsh插件
 ConditionPathExists=/opt/pnpm
 CollectMode=inactive-or-failed
 
-[Install]
-WantedBy=timers.target
-
 [Service]
 Type=oneshot
 RemainAfterExit=no
