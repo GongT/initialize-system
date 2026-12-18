@@ -192,6 +192,11 @@ class StateFile {
 			$json = ConvertTo-Json -InputObject @{ installed = $this.installed } -Depth 100
 			[IO.File]::WriteAllText($temporary, "$json`n", [Text.UTF8Encoding]::new($false))
 			[IO.File]::Move($temporary, $this.path, $true)
+
+			$legacyFile = Join-Path $global:projectRoot 'last.lst'
+			if (Test-Path -LiteralPath $legacyFile -PathType Leaf) {
+				Remove-Item -LiteralPath $legacyFile -Force
+			}
 		} finally {
 			if ([IO.File]::Exists($temporary)) {
 				[IO.File]::Delete($temporary)
