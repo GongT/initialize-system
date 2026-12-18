@@ -1,6 +1,18 @@
 #Requires -Version 7.1
+
+[CmdletBinding()]
+param()
 Set-StrictMode -Version Latest
 
-$self_location = Split-Path -Parent $MyInvocation.MyCommand.Path
+. "$(Split-Path -Parent $MyInvocation.MyCommand.Path)/lib.ps1"
 
-echo yes
+function Main {
+	Start-InstallFile "systemd"
+}
+
+try {
+
+	Main
+} catch {
+	ExplainMyError -err $_
+}

@@ -53,7 +53,7 @@ fi
 if [[ -e /data/DevelopmentRoot/github.com/gongt/initialize-system ]]; then
 	cd /data/DevelopmentRoot/github.com/gongt/initialize-system
 	git config credential.helper "store --file $(pwd)/.git/credentials"
-	git pull
+	git pull --ff-only || true
 else
 	mkdir -p /data/DevelopmentRoot/github.com/gongt
 	git clone https://github.com/gongt/initialize-system.git /data/DevelopmentRoot/github.com/gongt/initialize-system
@@ -61,4 +61,7 @@ else
 	git config credential.helper "store --file $(pwd)/.git/credentials"
 fi
 
-exec pwsh -File actions/linux.ps1
+DEFAULT_PATH="/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin"
+pwshBin=$(command -v pwsh)
+set -x
+exec env -i "PATH=$DEFAULT_PATH" "PROXY=${PROXY:-}" "$pwshBin" -File actions/linux.ps1 -ErrorAction Stop "$@"

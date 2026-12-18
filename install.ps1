@@ -6,6 +6,8 @@ if ($IsLinux) {
 	throw "当前系统不是 Windows"
 }
 
+$ErrorActionPreference = 'Stop'
+
 function Get-PwshPath() {
 	Get-AppxPackage -Name Microsoft.PowerShell | ForEach-Object { 
 		$pwshPath = Join-Path $_.InstallLocation 'pwsh.exe'
@@ -51,11 +53,11 @@ if (Get-Variable IsWindows -ErrorAction SilentlyContinue) {
 		$temp = [System.IO.Path]::GetTempFileName() + ".ps1"
 		Invoke-WebRequest -Uri "https://raw.githubusercontent.com/GongT/initialize-system/refs/heads/master/install.core.ps1" -UseBasicParsing -OutFile $temp
 		Unblock-File $temp
-		$argv = @("-File", $temp)
+		$argv = @("-File", $temp, "-ErrorAction", $ErrorActionPreference)
 		Start-Process -FilePath $bin -ArgumentList $argv
 	} else {
 		Write-Host "重新使用 PowerShell Core 执行安装脚本"
-		& $bin -File "$real"
+		& $bin -File "$real" -ErrorAction $ErrorActionPreference
 		if ($LASTEXITCODE -ne 0) {
 			throw "重新运行 PowerShell Core 安装脚本失败"
 		}

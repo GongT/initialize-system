@@ -1,6 +1,4 @@
 #Requires -Version 7.1
-$ErrorActionPreference = 'Stop'
-Set-StrictMode -Version Latest
 
 # 本文件可以远程执行，无法引用任何本地文件
 Write-Host "开始执行安装脚本..."
@@ -8,6 +6,8 @@ Write-Host "开始执行安装脚本..."
 if (-not $IsWindows) {
 	throw "当前系统不是 Windows"
 }
+
+$ErrorActionPreference = 'Stop'
 
 if (-not (Get-Command sudo -ErrorAction SilentlyContinue)) {
 	throw "当前系统缺少 sudo，无法执行"
@@ -110,7 +110,7 @@ $projectDir = "$dev_root/github.com/gongt/initialize-system"
 if (Test-Path $projectDir) {
 	Set-Location $projectDir
 	Start-MustSuccess git config credential.helper "store --file $(Get-Location)/.git/credentials"
-	git pull
+	git pull --ff-only
 } else {
 	New-Item -Path ($projectDir | Split-Path -Parent) -ItemType Directory -Force
 	Start-MustSuccess git clone "https://github.com/gongt/initialize-system.git" $projectDir
