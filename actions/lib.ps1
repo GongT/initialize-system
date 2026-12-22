@@ -3,6 +3,8 @@ param()
 
 Set-StrictMode -Version Latest
 
+$PATH_VAR_NAME = if ($IsWindows) { 'Path' } else { 'PATH' }
+$PATH_SEPARATOR = if ($IsWindows) { ';' } else { ':' }
 $SYSTEM_TYPE = if ($IsLinux) { 'linux' } elseif ($IsWindows) { 'windows' } else { throw 'Unsupported system type' }
 $projectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 if (-not (Test-Path "$projectRoot/.git" -PathType Container)) {
@@ -34,13 +36,19 @@ function ExplainMyError {
 }
 
 function Start-InstallFile {
+	[CmdletBinding()]
 	param(
 		[string]$ScriptName
 	)
 
 	Write-Debug "执行安装脚本: $ScriptName"
 
-	. "$projectRoot/actions/$SYSTEM_TYPE/$ScriptName"
+	try {
+		. "$projectRoot/actions/$SYSTEM_TYPE/$ScriptName"
+	} catch {
+		ExplainMyError $_
+		throw
+	}
 }
 
 function ConvertTo-Command {
@@ -357,5 +365,219 @@ class SafeFileWriter {
 
 		[IO.File]::WriteAllText($resultFile, $finalContent, [Text.UTF8Encoding]::new($false))
 		return $true
+	}
+}
+
+
+class PathListFile {
+	static [PathListFile]$system
+
+	static PathListFile() {
+		[PathListFile]::system = [PathListFile]::new('/etc/profile.d/path-var.lst')
+	}
+
+	[string]$File
+	hidden [System.Collections.Generic.List[string]]$Paths
+
+	PathListFile([string]$file) {
+		$this.File = $file
+		$this.Paths = [System.Collections.Generic.List[string]]::new()
+		if (Test-Path $file) {
+			(Get-Content -Path $file -Encoding UTF8 -ErrorAction SilentlyContinue) | ForEach-Object {
+				$this.Paths.Add($_)
+			}
+		}
+	}
+
+	[void] Save([bool]$updateCurrent) {
+		if ($null -ne $this.Paths) {
+			Set-Content -Path $this.File -Value $($this.Paths -join "`n") -Encoding UTF8
+		}
+		if ($updateCurrent) {
+			$list = @($this.Paths)
+			$list += $env:PATH -split $global:PATH_SEPARATOR
+			$env:PATH = ($list -join $global:PATH_SEPARATOR)
+		}
+	}
+
+	[void] Add([string]$path) {
+		if (-not $this.Paths.Contains($path)) {
+			$this.Paths.Add($path)
+		}
+	}
+}
+
+class EnvironmentFile {
+	[string]$File
+	hidden [System.Collections.Generic.Dictionary[string, string]]$Values
+	hidden [string[]]$rawLines
+	hidden [System.Collections.Generic.List[string]]$PathVar
+
+	hidden [bool]$ExportMode
+
+	static [EnvironmentFile]$system 
+
+	static EnvironmentFile() {
+		[EnvironmentFile]::system = [EnvironmentFile]::new("/etc/profile.d/50-environment.sh")
+	}
+
+	EnvironmentFile([string]$file) {
+		$this.File = $file
+		$this.Values = [System.Collections.Generic.Dictionary[string, string]]::new()
+		$this.read()
+	}
+
+	hidden [void] read() {
+		$this.rawLines = @(Get-Content -Path $this.File -Encoding UTF8 -ErrorAction SilentlyContinue)
+		foreach ($line in $this.rawLines) {
+			$line = $line.Trim()
+			if ($line -like "#*") {
+				continue
+			}
+			if ($line -like "export *") {
+				$this.ExportMode = $true
+				$line = $line.Substring(7).Trim()
+			}
+			if ($line -match "^([^=]+)=(.*)$") {
+				$this.Set($matches[1], $matches[2])
+			}
+		}
+		while ($this.rawLines.Count -gt 0 -and $this.rawLines[-1].Trim() -eq "") {
+			$this.rawLines.RemoveAt($this.rawLines.Count - 1)
+		}
+	}
+
+	[System.Collections.Generic.List[string]] GetPath() {
+		if ($null -eq $this.PathVar) {
+			$this.PathVar = [System.Collections.Generic.List[string]]::new()
+		}
+		return $this.PathVar
+	}
+
+	[string] Get([string]$key) {
+		if ("path" -ieq $key) {
+			raise "PATH 变量不可直接获取"
+		}
+		if ($this.Values.ContainsKey($key)) {
+			return $this.Values[$key]
+		}
+		return $null
+	}
+
+	[bool] Has([string]$key) {
+		if ("path" -ieq $key) {
+			return $null -ne $this.PathVar
+		}
+		return $this.Values.ContainsKey($key)
+	}
+
+	[void] Set([string]$key, [string]$value) {
+		if ("path" -ieq $key) {
+			$list = $this.GetPath()
+			$list.Clear()
+			foreach ($p in $value -split $global:PATH_SEPARATOR) {
+				$list.Add($p)
+			}
+		} else {
+			$this.Values[$key] = $value
+		}
+	}
+
+	[void] Save([bool] $apply_current) {
+		$vals = @{}
+		foreach ($key in $this.Values.Keys) {
+			$vals[$key] = $this.Values[$key]
+		}
+		if ($null -ne $this.PathVar) {
+			$vals[$global:PATH_VAR_NAME] = ($this.PathVar -join $global:PATH_SEPARATOR)
+		}
+		$export = ""
+		if ($this.ExportMode) {
+			$export = "export "
+		}
+					
+		$keys = $vals.Keys
+		for ($i = 0; $i -lt $this.rawLines.Length; $i++) {
+			$line = $this.rawLines[$i].Trim()
+			if ($line -like "#*") {
+				continue
+			} elseif ($line -match "^(export )?([^=]+)=(.*)$") {
+				$key = $matches[2]
+				if ($vals.ContainsKey($key)) {
+					$this.rawLines[$i] = "${export}$key=$($vals[$key])"
+					$keys = $keys | Where-Object { $_ -ne $key }
+				} else {
+					$this.rawLines.RemoveAt($i)
+					$i--
+				}
+			} # 异常行，不动
+		}
+		foreach ($key in $keys) {
+			# 添加新的
+			$this.rawLines += "${export}$key=$($vals[$key])"
+		}
+		Write-Debug "写入文件: $($this.File)"
+		Write-Debug "最终值: $($vals | Out-String)"
+		Set-Content -Path $this.File -Value ($this.rawLines -join "`n") -Encoding UTF8
+		if ($apply_current) {
+			foreach ($key in $vals.Keys) {
+				[Environment]::SetEnvironmentVariable($key, $vals[$key], "Process")
+			}
+		}
+	}
+}
+
+class IdentityFolders {
+	[string[]]$List
+
+	IdentityFolders() {
+		$this.List = @()
+		$this.tryMachineId()
+		$this.tryHostname() 
+
+		if ($this.List.Count -eq 0) {
+			throw '未找到任何服务定义目录'
+		}
+
+		if (-not $this.push('shared')) {
+			throw '丢失shared目录'
+		}
+	}
+
+	tryHostname() {
+		if ($global:IsLinux) {
+			$hostnameJson = Start-CommandJson hostnamectl --json=short
+			$hostname = $hostnameJson.Hostname
+			if ($hostname -isnot [string] -or [string]::IsNullOrWhiteSpace($hostname)) {
+				Write-Host -ForegroundColor Yellow 'hostnamectl 没有返回有效的主机名'
+			} else {
+				[void]$this.push($hostname)
+			}
+		} else {
+			throw "暂未实现"
+		}
+ }
+
+	tryMachineId() {
+		if (-not $global:IsLinux) {
+			return
+		}
+		$machineIdFile = '/etc/machine-id'
+		if (-not (Test-Path -LiteralPath $machineIdFile -PathType Leaf)) {
+			throw '系统文件 /etc/machine-id 不存在（运行 systemd-machine-id-setup ）'
+		}
+
+		$machineId = Get-Content $machineIdFile -Encoding UTF8 -Raw
+		$machineId = $machineId.Trim()
+		[void]$this.push($machineId)
+	}
+
+	[bool] push($id) {
+		$path = Join-Path $global:projectRoot 'services' $id
+		if (Test-Path -LiteralPath $path -PathType Container) {
+			$this.List += $path
+			return $true
+		}
+		return $false
 	}
 }

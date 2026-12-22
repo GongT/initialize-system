@@ -1,20 +1,22 @@
 function Write-EnvironmentFile {
-	env
-	$lines = @()
+	$serviceEnv = [EnvironmentFile]::new("$global:projectRoot/.environment")
 	$paths = @("/usr/local/bin", "/usr/bin", "/usr/local/sbin", "/usr/sbin")
 	if (Get-Command 'go' -ErrorAction SilentlyContinue) {
 		Write-Host "发现 Go 环境，服务内容增加 Go 路径..."
-		go env -changed | ForEach-Object { $lines += $_ }
+		go env -changed | ForEach-Object { 
+			$key, $value = $_.Split('=', 2)
+			$serviceEnv.Set($key, $value)
+		}
 		$paths += ((Get-Command 'go' -ErrorAction SilentlyContinue).Source | Split-Path -Parent)
 	}
 	if ($null -ne $env:PNPM_HOME) {
 		Write-Host "发现 PNPM 环境，服务内容增加 PNPM 路径..."
-		$lines += "PNPM_HOME=$($env:PNPM_HOME)"
+		$serviceEnv.Set("PNPM_HOME", $env:PNPM_HOME)
 		$paths += Join-Path $($env:PNPM_HOME) 'bin'
 	}
 
-	$lines += "PATH=$(($paths | Sort-Object -Unique) -join ':')"
-	Set-Content -Path "$global:projectRoot/.environment" -Value ($lines -join "`n") -Encoding UTF8
+	$serviceEnv.Set("PATH", $(($paths | Sort-Object -Unique) -join ':'))
+	$serviceEnv.Save($false)
 }
 
 
@@ -223,53 +225,5 @@ class SystemdManager {
 			$this.enables.Add($unit.Name)
 		}
 		return $outName
-	}
-}
-
-class IdentityFolders {
-	[string[]]$List
-
-	IdentityFolders() {
-		$this.List = @()
-		$this.tryMachineId()
-		$this.tryHostname() 
-
-		if ($this.List.Count -eq 0) {
-			throw '未找到任何服务定义目录'
-		}
-
-		if (-not $this.push('shared')) {
-			throw '丢失shared目录'
-		}
-	}
-
-	tryHostname() {
-		$hostnameJson = Start-CommandJson hostnamectl --json=short
-		$hostname = $hostnameJson.Hostname
-		if ($hostname -isnot [string] -or [string]::IsNullOrWhiteSpace($hostname)) {
-			Write-Host -ForegroundColor Yellow 'hostnamectl 没有返回有效的主机名'
-		} else {
-			[void]$this.push($hostname)
-		}
- }
-
-	tryMachineId() {
-		$machineIdFile = '/etc/machine-id'
-		if (-not (Test-Path -LiteralPath $machineIdFile -PathType Leaf)) {
-			throw '系统文件 /etc/machine-id 不存在（运行 systemd-machine-id-setup ）'
-		}
-
-		$machineId = Get-Content $machineIdFile -Encoding UTF8 -Raw
-		$machineId = $machineId.Trim()
-		[void]$this.push($machineId)
-	}
-
-	[bool] push($id) {
-		$path = Join-Path $global:projectRoot 'services' $id
-		if (Test-Path -LiteralPath $path -PathType Container) {
-			$this.List += $path
-			return $true
-		}
-		return $false
 	}
 }

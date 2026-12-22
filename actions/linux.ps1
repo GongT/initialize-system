@@ -7,6 +7,7 @@ Set-StrictMode -Version Latest
 . "$(Split-Path -Parent $MyInvocation.MyCommand.Path)/lib.ps1"
 
 function Main {
+	Start-InstallFile "nodejs"
 	Start-InstallFile "systemd"
 }
 
