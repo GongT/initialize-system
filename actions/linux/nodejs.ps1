@@ -12,5 +12,7 @@ if (-not (Test-Path "/opt/pnpm/bin/pnpm")) {
 	}
 }
 
-Start-CommandMuted pnpm config --global set registry "https://registry.npmmirror.com"
-Start-CommandMuted pnpm config --global set globalPackagesConfig.dangerouslyAllowAllBuilds true
+Start-CommandMuted pnpm config --global set 'registry' "https://registry.npmmirror.com"
+Start-CommandMuted pnpm config --global set 'globalPackagesConfig.dangerouslyAllowAllBuilds' 'true'
+Start-CommandMuted pnpm config --global set 'globalPackagesConfig.minimumReleaseAge' '0'
+Start-CommandMuted pnpm config --global set 'globalPackagesConfig.strictDepBuilds' 'true'
