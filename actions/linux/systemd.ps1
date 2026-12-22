@@ -10,11 +10,23 @@ $stateFile = [StateFile]::new('/etc/systemd/custom-data.json')
 $identityFolders = [IdentityFolders]::new()
 $systemdWriter = [SystemdManager]::new()
 
+function check_daily_unit([SystemdUnit]$body) {
+	if ($body.Kind -ne 'service') {
+		throw "日常任务必须是service类型, 当前类型为 $($body.Kind)`n`t文件: $($body.File)"
+	}
+	$unit = $body.EnsureSection('Unit')
+	$unit.AssertValue('CollectMode', 'inactive-or-failed', $true)
+	$unit.AssertValue('PartOf', 'daily-update.target', $true)
+	$service = $body.EnsureSection('Service')
+	$service.AssertValue('Type', 'oneshot', $true)
+	$service.AssertValue('RemainAfterExit', 'no', $true)
+}
+
 $dirCount = 0
 $fileCount = 0
 $installedFiles = @()
 foreach ($typeDir in $identityFolders.List) {
-	foreach ($unitType in @('mounts', 'machines', 'containers', 'others', 'overrides')) {
+	foreach ($unitType in @('mounts', 'machines', 'containers', 'others', 'daily', 'overrides')) {
 		$directory = Join-Path $typeDir $unitType
 		if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
 			continue
@@ -26,6 +38,8 @@ foreach ($typeDir in $identityFolders.List) {
 
 			if ($unitType -eq 'overrides') {
 				$installed = $systemdWriter.Override($file.FullName)
+			} elseif ($unitType -eq 'daily') {
+				$installed = $systemdWriter.Create($file.FullName, ${function:check_daily_unit})
 			} else {
 				$installed = $systemdWriter.Create($file.FullName)
 			}

@@ -7,3 +7,5 @@ WantedBy=timers.target
 [Timer]
 OnCalendar=daily
 Persistent=true
+Unit=daily-update.target
+WakeSystem=yes

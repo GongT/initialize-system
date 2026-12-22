@@ -1,0 +1,7 @@
+[Unit]
+Description=日常更新
+RefuseManualStop=yes
+
+After=network-online.target daily-update.timer
+Requires=network.target daily-update.timer
+StopWhenUnneeded=yes

@@ -6,9 +6,11 @@ CollectMode=inactive-or-failed
 [Service]
 Type=oneshot
 RemainAfterExit=no
-
-Environment=PNPM_HOME=/opt/pnpm PATH=/opt/pnpm/bin:/usr/local/bin:/usr/bin
+Restart=no
+PrivateTmp=yes
+ExecStart=/usr/bin/env
 ExecStart=/opt/pnpm/bin/pnpm self-update
 ExecStart=/opt/pnpm/bin/pnpm -g runtime set node lts
 ExecStart=/opt/pnpm/bin/pnpm -g update --latest
 ExecStart=-/opt/pnpm/bin/dsh plugin --profile web update --latest
+TimeoutStartSec=600

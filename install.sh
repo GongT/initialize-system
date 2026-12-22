@@ -61,7 +61,6 @@ else
 	git config credential.helper "store --file $(pwd)/.git/credentials"
 fi
 
-DEFAULT_PATH="/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin"
 pwshBin=$(command -v pwsh)
 set -x
-exec env -i "PATH=$DEFAULT_PATH" "PROXY=${PROXY:-}" "$pwshBin" -File actions/linux.ps1 -ErrorAction Stop "$@"
+exec env "PROXY=${PROXY:-}" "$pwshBin" -File actions/linux.ps1 -ErrorAction Stop "$@"
