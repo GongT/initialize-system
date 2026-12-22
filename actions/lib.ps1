@@ -170,8 +170,8 @@ class StateFile {
 			}
 		}
 
-		$legacyFile = Join-Path $global:projectRoot 'last.lst'
-		$needsMigration = ($data['installed'].Count -eq 0) && (Test-Path -LiteralPath $legacyFile -PathType Leaf)
+		$legacyFile = '/etc/systemd/custom/last.lst'
+		$needsMigration = ($data['installed'].Count -eq 0) -and (Test-Path -LiteralPath $legacyFile -PathType Leaf)
 		if ($needsMigration) {
 			$data['installed'] = @(Get-Content -LiteralPath $legacyFile)
 		}
@@ -193,7 +193,7 @@ class StateFile {
 			[IO.File]::WriteAllText($temporary, "$json`n", [Text.UTF8Encoding]::new($false))
 			[IO.File]::Move($temporary, $this.path, $true)
 
-			$legacyFile = Join-Path $global:projectRoot 'last.lst'
+			$legacyFile = '/etc/systemd/custom/last.lst'
 			if (Test-Path -LiteralPath $legacyFile -PathType Leaf) {
 				Remove-Item -LiteralPath $legacyFile -Force
 			}

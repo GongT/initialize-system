@@ -7,6 +7,7 @@ CollectMode=inactive-or-failed
 Type=oneshot
 RemainAfterExit=no
 
+Environment=PNPM_HOME=/opt/pnpm PATH=/opt/pnpm/bin:/usr/local/bin:/usr/bin
 ExecStart=/opt/pnpm/bin/pnpm self-update
 ExecStart=/opt/pnpm/bin/pnpm -g runtime set node lts
 ExecStart=/opt/pnpm/bin/pnpm -g update --latest
