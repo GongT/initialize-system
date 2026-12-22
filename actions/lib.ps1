@@ -3,9 +3,19 @@ param()
 
 Set-StrictMode -Version Latest
 
-$PATH_VAR_NAME = if ($IsWindows) { 'Path' } else { 'PATH' }
-$PATH_SEPARATOR = if ($IsWindows) { ';' } else { ':' }
-$SYSTEM_TYPE = if ($IsLinux) { 'linux' } elseif ($IsWindows) { 'windows' } else { throw 'Unsupported system type' }
+
+if ($IsLinux) {
+	$SYSTEM_TYPE = 'linux'
+	$PATH_VAR_NAME = 'PATH'
+	$PATH_SEPARATOR = ':'
+} elseif ($IsWindows) {
+	$PATH_VAR_NAME = 'Path'
+	$SYSTEM_TYPE = 'windows'
+	$PATH_SEPARATOR = ';'
+} else { 
+	throw 'Unsupported system type'
+}
+
 $projectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 if (-not (Test-Path "$projectRoot/.git" -PathType Container)) {
 	throw "项目结构异常: $projectRoot 不是一个有效的 Git 仓库"
@@ -14,6 +24,9 @@ if (-not (Test-Path "$projectRoot/.git" -PathType Container)) {
 
 function ExplainMyError {
 	param (		$err	)
+
+	Write-Host "------------------------------------"
+	$err | Format-List | Out-Host
 
 	if ($err -is [ExecException]) {
 		Write-Host "`e[38;5;9m捕获到子命令运行错误:`n`t$($err.Exception.Message) - 返回值 $($err.Exception.Data['exitCode'])`e[0m"
@@ -43,12 +56,7 @@ function Start-InstallFile {
 
 	Write-Debug "执行安装脚本: $ScriptName"
 
-	try {
-		. "$projectRoot/actions/$SYSTEM_TYPE/$ScriptName"
-	} catch {
-		ExplainMyError $_
-		throw
-	}
+	. "$projectRoot/actions/$SYSTEM_TYPE/$ScriptName"
 }
 
 function ConvertTo-Command {
@@ -116,7 +124,11 @@ function Start-Command {
 	$processInfo.RedirectStandardOutput = $true
 	$processInfo.RedirectStandardError = $true
 	$processInfo.UseShellExecute = $false
-	$processInfo.KillOnParentExit = $true
+	try {
+		$processInfo.KillOnParentExit = $true
+	} catch {
+		Write-Debug "无法设置 KillOnParentExit: $($_.Exception.Message)"
+	}
 	$processInfo.WorkingDirectory = Get-Location
 
 	$process = New-Object System.Diagnostics.Process
@@ -395,8 +407,8 @@ class PathListFile {
 		}
 		if ($updateCurrent) {
 			$list = @($this.Paths)
-			$list += $env:PATH -split $global:PATH_SEPARATOR
-			$env:PATH = ($list -join $global:PATH_SEPARATOR)
+			$list += [Environment]::GetEnvironmentVariable($global:PATH_VAR_NAME) -split $global:PATH_SEPARATOR
+			[Environment]::SetEnvironmentVariable($global:PATH_VAR_NAME, ($list -join $global:PATH_SEPARATOR))
 		}
 	}
 
@@ -410,8 +422,7 @@ class PathListFile {
 class EnvironmentFile {
 	[string]$File
 	hidden [System.Collections.Generic.Dictionary[string, string]]$Values
-	hidden [string[]]$rawLines
-	hidden [System.Collections.Generic.List[string]]$PathVar
+	hidden [System.Collections.Generic.List[string]]$rawLines
 
 	hidden [bool]$ExportMode
 
@@ -428,7 +439,13 @@ class EnvironmentFile {
 	}
 
 	hidden [void] read() {
-		$this.rawLines = @(Get-Content -Path $this.File -Encoding UTF8 -ErrorAction SilentlyContinue)
+		$this.rawLines = [System.Collections.Generic.List[string]]::new()
+		if (-not (Test-Path $this.File)) {
+			return
+		}
+		foreach ($line in @(Get-Content -Path $this.File -Encoding UTF8 -ErrorAction SilentlyContinue)) {
+			$this.rawLines.Add($line)
+		}
 		foreach ($line in $this.rawLines) {
 			$line = $line.Trim()
 			if ($line -like "#*") {
@@ -447,17 +464,7 @@ class EnvironmentFile {
 		}
 	}
 
-	[System.Collections.Generic.List[string]] GetPath() {
-		if ($null -eq $this.PathVar) {
-			$this.PathVar = [System.Collections.Generic.List[string]]::new()
-		}
-		return $this.PathVar
-	}
-
 	[string] Get([string]$key) {
-		if ("path" -ieq $key) {
-			raise "PATH 变量不可直接获取"
-		}
 		if ($this.Values.ContainsKey($key)) {
 			return $this.Values[$key]
 		}
@@ -465,22 +472,11 @@ class EnvironmentFile {
 	}
 
 	[bool] Has([string]$key) {
-		if ("path" -ieq $key) {
-			return $null -ne $this.PathVar
-		}
 		return $this.Values.ContainsKey($key)
 	}
 
 	[void] Set([string]$key, [string]$value) {
-		if ("path" -ieq $key) {
-			$list = $this.GetPath()
-			$list.Clear()
-			foreach ($p in $value -split $global:PATH_SEPARATOR) {
-				$list.Add($p)
-			}
-		} else {
-			$this.Values[$key] = $value
-		}
+		$this.Values[$key] = $value
 	}
 
 	[void] Save([bool] $apply_current) {
@@ -488,16 +484,12 @@ class EnvironmentFile {
 		foreach ($key in $this.Values.Keys) {
 			$vals[$key] = $this.Values[$key]
 		}
-		if ($null -ne $this.PathVar) {
-			$vals[$global:PATH_VAR_NAME] = ($this.PathVar -join $global:PATH_SEPARATOR)
-		}
 		$export = ""
 		if ($this.ExportMode) {
 			$export = "export "
 		}
-					
 		$keys = $vals.Keys
-		for ($i = 0; $i -lt $this.rawLines.Length; $i++) {
+		for ($i = 0; $i -lt $this.rawLines.Count; $i++) {
 			$line = $this.rawLines[$i].Trim()
 			if ($line -like "#*") {
 				continue
@@ -514,13 +506,16 @@ class EnvironmentFile {
 		}
 		foreach ($key in $keys) {
 			# 添加新的
-			$this.rawLines += "${export}$key=$($vals[$key])"
+			$this.rawLines.Add("${export}$key=$($vals[$key])")
 		}
 		Write-Debug "写入文件: $($this.File)"
 		Write-Debug "最终值: $($vals | Out-String)"
 		Set-Content -Path $this.File -Value ($this.rawLines -join "`n") -Encoding UTF8
 		if ($apply_current) {
 			foreach ($key in $vals.Keys) {
+				if ($key -ieq $global:PATH_VAR_NAME) {
+					continue
+				}
 				[Environment]::SetEnvironmentVariable($key, $vals[$key], "Process")
 			}
 		}
